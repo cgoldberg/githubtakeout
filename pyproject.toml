@@ -38,6 +38,9 @@ homepage = "https://github.com/cgoldberg/githubtakeout"
 repository = "https://github.com/cgoldberg/githubtakeout"
 
 [dependency-groups]
+build = [
+    "twine==7.0.0",
+]
 lint = [
     "ruff==0.17.6",
 ]
