@@ -42,7 +42,7 @@ build = [
     "twine==7.0.0",
 ]
 lint = [
-    "ruff==0.17.7",
+    "ruff==0.17.8",
 ]
 test = [
     "pytest==9.2.0",
