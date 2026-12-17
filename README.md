@@ -128,12 +128,3 @@ options:
 ## Screenshot:
 
 ![Screenshot](https://raw.githubusercontent.com/cgoldberg/githubtakeout/refs/heads/master/screenshot.png)
-
-## Usage Example:
-
-#### Install from PyPI with pipx and run:
-
-```
-pipx install githubtakeout
-githubtakeout <github username>
-```
