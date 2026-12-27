@@ -6,6 +6,8 @@
 
 import os
 import re
+import tarfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -27,6 +29,15 @@ def require_token():
         )
 
 
+def _assert_archive_contains(archive_path, expected_path):
+    if archive_path.name.endswith(".zip"):
+        with zipfile.ZipFile(archive_path) as archive:
+            assert any(expected_path in name for name in archive.namelist())
+    elif archive_path.name.endswith(".tar.gz"):
+        with tarfile.open(archive_path, "r:gz") as archive:
+            assert any(expected_path in name for name in archive.getnames())
+
+
 def test_run_list_1_match(tmp_path, caplog):
     caplog.set_level("INFO")
     repo = "githubtakeout"
@@ -38,6 +49,7 @@ def test_run_list_1_match(tmp_path, caplog):
         archive_format="none",
         include_gists=False,
         include_history=False,
+        bare=False,
         skip_forks=False,
         keep=False,
         list_only=True,
@@ -61,6 +73,7 @@ def test_run_list_0_match(tmp_path, caplog):
         archive_format="none",
         include_gists=False,
         include_history=False,
+        bare=False,
         skip_forks=False,
         keep=False,
         list_only=True,
@@ -83,6 +96,7 @@ def test_run_list_0_match_with_gists(tmp_path, caplog):
         archive_format="none",
         include_gists=True,
         include_history=False,
+        bare=False,
         skip_forks=False,
         keep=False,
         list_only=True,
@@ -104,6 +118,7 @@ def test_run_list_skip_all(tmp_path, caplog):
         archive_format="none",
         include_gists=False,
         include_history=False,
+        bare=False,
         skip_forks=False,
         keep=False,
         list_only=True,
@@ -126,6 +141,7 @@ def test_run_archive_1_match(archive_format, tmp_path, caplog):
         archive_format=archive_format,
         include_gists=False,
         include_history=False,
+        bare=False,
         skip_forks=False,
         keep=False,
         list_only=False,
@@ -141,7 +157,9 @@ def test_run_archive_1_match(archive_format, tmp_path, caplog):
     assert f"successfully backed up '{repo}' repo" in caplog.text
     assert not Path(tmp_path / backup_dir / repo).exists()
     extension = "tar.gz" if archive_format == "tar" else archive_format
-    assert Path(tmp_path / backup_dir / f"{repo}.{extension}").exists()
+    archive_file = Path(tmp_path / backup_dir / f"{repo}.{extension}")
+    assert archive_file.exists()
+    _assert_archive_contains(archive_file, "README.md")
 
 
 def test_run_no_archive_1_match_with_history(tmp_path, caplog):
@@ -156,6 +174,7 @@ def test_run_no_archive_1_match_with_history(tmp_path, caplog):
         archive_format="none",
         include_gists=False,
         include_history=True,
+        bare=False,
         skip_forks=False,
         keep=False,
         list_only=False,
@@ -187,6 +206,7 @@ def test_run_no_archive_1_match_without_history(tmp_path, caplog):
         archive_format="none",
         include_gists=False,
         include_history=False,
+        bare=False,
         skip_forks=False,
         keep=False,  # this doesn't matter when archive_format is "none"
         list_only=False,
@@ -218,6 +238,7 @@ def test_run_archive_1_match_with_history_pull_with_keep(tmp_path, caplog):
         archive_format="none",
         include_gists=False,
         include_history=True,
+        bare=False,
         skip_forks=False,
         keep=True,
         list_only=False,
@@ -242,6 +263,7 @@ def test_run_archive_1_match_with_history_pull_with_keep(tmp_path, caplog):
         archive_format="zip",
         include_gists=False,
         include_history=True,
+        bare=False,
         skip_forks=False,
         keep=True,
         list_only=False,
@@ -259,4 +281,113 @@ def test_run_archive_1_match_with_history_pull_with_keep(tmp_path, caplog):
     assert f"successfully backed up '{repo}' repo" in caplog.text
     assert Path(tmp_path / backup_dir / repo).exists()
     assert Path(tmp_path / backup_dir / repo / ".git").exists()
-    assert Path(tmp_path / backup_dir / f"{repo}.zip").exists()
+    archive_file = Path(tmp_path / backup_dir / f"{repo}.zip")
+    assert archive_file.exists()
+    _assert_archive_contains(archive_file, ".git")
+
+
+def test_run_bare_repo_clone_with_keep(tmp_path, caplog):
+    caplog.set_level("INFO")
+    backup_dir = "backups"
+    repo = "githubtakeout"
+    githubtakeout.run(
+        username=USER,
+        base_dir=tmp_path,
+        pattern=repo,
+        skip_pattern=None,
+        archive_format="none",
+        include_gists=False,
+        include_history=False,
+        bare=True,
+        skip_forks=False,
+        keep=True,
+        list_only=False,
+        prompt_for_token=False,
+    )
+    assert f"found 1 repos for user '{USER}'" in caplog.text
+    assert re.search(f"cloning repo: {USER}/{repo}.git to: .*{backup_dir}", caplog.text)
+    assert f"successfully backed up '{repo}' repo" in caplog.text
+    bare_repo = Path(tmp_path / backup_dir / repo)
+    assert bare_repo.exists()
+    assert (bare_repo / "HEAD").exists()
+    assert (bare_repo / "objects").exists()
+    assert not (bare_repo / ".git").exists()
+
+
+def test_run_bare_repo_fetch_with_keep(tmp_path, caplog):
+    caplog.set_level("INFO")
+    backup_dir = "backups"
+    repo = "githubtakeout"
+    githubtakeout.run(
+        username=USER,
+        base_dir=tmp_path,
+        pattern=repo,
+        skip_pattern=None,
+        archive_format="none",
+        include_gists=False,
+        include_history=False,
+        bare=True,
+        skip_forks=False,
+        keep=True,
+        list_only=False,
+        prompt_for_token=False,
+    )
+    caplog.clear()
+    githubtakeout.run(
+        username=USER,
+        base_dir=tmp_path,
+        pattern=repo,
+        skip_pattern=None,
+        archive_format="none",
+        include_gists=False,
+        include_history=False,
+        bare=True,
+        skip_forks=False,
+        keep=True,
+        list_only=False,
+        prompt_for_token=False,
+    )
+    assert f"found 1 repos for user '{USER}'" in caplog.text
+    assert not re.search(
+        f"cloning repo: {USER}/{repo}.git to: .*{backup_dir}", caplog.text
+    )
+    assert re.search(
+        f"pulling changes from repo: {USER}/{repo}.git to: .*{backup_dir}",
+        caplog.text,
+    )
+    assert f"successfully backed up '{repo}' repo" in caplog.text
+    bare_repo = Path(tmp_path / backup_dir / repo)
+    assert bare_repo.exists()
+    assert (bare_repo / "HEAD").exists()
+    assert not (bare_repo / ".git").exists()
+
+
+@pytest.mark.parametrize("archive_format", ["zip", "tar"])
+def test_run_bare_repo_archive(archive_format, tmp_path, caplog):
+    caplog.set_level("INFO")
+    backup_dir = "backups"
+    repo = "githubtakeout"
+    githubtakeout.run(
+        username=USER,
+        base_dir=tmp_path,
+        pattern=repo,
+        skip_pattern=None,
+        archive_format=archive_format,
+        include_gists=False,
+        include_history=False,
+        bare=True,
+        skip_forks=False,
+        keep=False,
+        list_only=False,
+        prompt_for_token=False,
+    )
+    assert f"found 1 repos for user '{USER}'" in caplog.text
+    assert "creating archive:" in caplog.text
+    assert "archive size:" in caplog.text
+    assert "deleting repo" in caplog.text
+    assert f"successfully backed up '{repo}' repo" in caplog.text
+    extension = "tar.gz" if archive_format == "tar" else archive_format
+    archive_file = Path(tmp_path / backup_dir / f"{repo}.{extension}")
+    assert archive_file.exists()
+    _assert_archive_contains(archive_file, "HEAD")
+    assert not Path(tmp_path / backup_dir / repo).exists()

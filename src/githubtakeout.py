@@ -78,15 +78,24 @@ def archive(local_repo_dir, archive_format="zip", archive_basename=None):
     return archive_path
 
 
-def clone(repo_url, local_repo_dir, include_history):
+def clone(repo_url, local_repo_dir, include_history, bare=False):
     try:
-        if include_history:
+        if include_history or bare:
             # full clone
             repo = git.Repo.clone_from(
                 url=repo_url,
                 to_path=local_repo_dir,
                 progress=GitProgress(),
+                bare=bare,
             )
+            if bare:
+                # set a fetch refspec so we can can fetch from a bare repo
+                with repo.config_writer() as config:
+                    config.set_value(
+                        'remote "origin"',
+                        "fetch",
+                        "+refs/heads/*:refs/heads/*",
+                    )
         else:
             # shallow clone (no commit history or branches)
             repo = git.Repo.clone_from(
@@ -99,30 +108,37 @@ def clone(repo_url, local_repo_dir, include_history):
         logger.error(e)
         sys.exit("error: failed cloning repo")
     finally:
-        # `UnboundLocalError` can occur if we catch a signal while cloning
+        # UnboundLocalError can occur if we catch a signal while cloning
         with suppress(UnboundLocalError):
             # release resources
             repo.close()
 
 
-def pull(local_repo_dir):
+def pull(local_repo_dir, bare=False):
     try:
         repo = git.Repo(local_repo_dir)
         origin = repo.remotes.origin
         origin.fetch()
-        origin.pull(progress=GitProgress())
+        if not bare:
+            origin.pull(progress=GitProgress())
     except git.GitCommandError as e:
         logger.error(e)
-        sys.exit("error: failed pulling changes in repo")
+        sys.exit("error: failed pulling changes")
     finally:
-        # `UnboundLocalError` can occur if we catch a signal while pulling
+        # UnboundLocalError can occur if we catch a signal while pulling
         with suppress(UnboundLocalError):
             # release resources
             repo.close()
 
 
 def get_and_archive_repo(
-    repo_url, local_repo_dir, archive_format, include_history, keep, description=None
+    repo_url,
+    local_repo_dir,
+    archive_format,
+    include_history,
+    keep,
+    description=None,
+    bare=False,
 ):
     def remove_readonly(func, path, _):
         # This is necessary so rmtree() doesn't fail if there are any readonly
@@ -138,21 +154,22 @@ def get_and_archive_repo(
         func(path)
 
     repo_name = urllib.parse.urlparse(repo_url).path.lstrip("/")
-    # we can only pull if the local repo exists and has a .git directory
-    if Path(local_repo_dir, ".git").exists():
-        needs_clone = False
+    # we can only pull/fetch if the local repo exists and has the expected Git directory
+    if bare:
+        needs_clone = not Path(local_repo_dir, "HEAD").exists()
     else:
-        needs_clone = True
+        needs_clone = not Path(local_repo_dir, ".git").exists()
+    if needs_clone:
         with suppress(FileNotFoundError):
             shutil.rmtree(local_repo_dir, onexc=remove_readonly)
     start = default_timer()
     if needs_clone:
         logger.info(f"cloning repo: {repo_name} to: {local_repo_dir}")
-        clone(repo_url, local_repo_dir, include_history)
+        clone(repo_url, local_repo_dir, include_history, bare=bare)
     else:
         logger.info(f"pulling changes from repo: {repo_name} to: {local_repo_dir}")
-        pull(local_repo_dir)
-    if not include_history:
+        pull(local_repo_dir, bare=bare)
+    if not include_history and not bare:
         # delete the .git directory if we are not saving history
         git_dir = Path(local_repo_dir, ".git")
         with suppress(FileNotFoundError):
@@ -239,6 +256,7 @@ def run(
     archive_format,
     include_gists,
     include_history,
+    bare,
     skip_forks,
     keep,
     list_only,
@@ -266,7 +284,12 @@ def run(
             logger.info(f"{username}/{repo.name}")
         else:
             get_and_archive_repo(
-                url, local_repo_dir, archive_format, include_history, keep
+                url,
+                local_repo_dir,
+                archive_format,
+                include_history,
+                keep,
+                bare=bare,
             )
     if include_gists:
         logger.info("")
@@ -284,6 +307,7 @@ def run(
                     include_history,
                     keep,
                     description=gist.description,
+                    bare=bare,
                 )
 
 
@@ -339,19 +363,34 @@ def main():
         help="include commit history and branches (.git directory)",
     )
     parser.add_argument(
+        "--bare",
+        action="store_true",
+        default=False,
+        help="create bare repositories (no working files)",
+    )
+    parser.add_argument(
         "--skip_forks",
         action="store_true",
         default=False,
         help="skip repos that are forks",
     )
     parser.add_argument(
-        "--keep", action="store_true", default=False, help="keep repos after archiving"
+        "--keep",
+        action="store_true",
+        default=False,
+        help="keep repos after archiving",
     )
     parser.add_argument(
-        "--list", action="store_true", default=False, help="list repos only"
+        "--list",
+        action="store_true",
+        default=False,
+        help="list repos only",
     )
     parser.add_argument(
-        "--token", action="store_true", default=False, help="prompt for auth token"
+        "--token",
+        action="store_true",
+        default=False,
+        help="prompt for auth token",
     )
     args = parser.parse_args()
     try:
@@ -363,10 +402,11 @@ def main():
             archive_format=args.format,
             include_gists=args.gists,
             include_history=args.history,
+            bare=args.bare,
             skip_forks=args.skip_forks,
             keep=args.keep,
             list_only=args.list,
             prompt_for_token=args.token,
         )
     except KeyboardInterrupt:
-        sys.exit("\nexiting program ...")
+        sys.exit("\nInterrupting...")
