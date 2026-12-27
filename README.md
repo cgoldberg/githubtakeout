@@ -127,6 +127,7 @@ options:
   --format {tar,zip,none}  archive format (default: zip)
   --gists                  include gists
   --history                include commit history and branches (.git directory)
+  --bare                   create bare repositories (no working files)
   --skip_forks             skip repos that are forks
   --keep                   keep repos after archiving
   --list                   list repos only
