@@ -81,7 +81,7 @@ def archive(local_repo_dir, archive_format="zip", archive_basename=None):
 def clone(repo_url, local_repo_dir, include_history, bare=False):
     try:
         if include_history or bare:
-            # full clone
+            # Full clone
             repo = git.Repo.clone_from(
                 url=repo_url,
                 to_path=local_repo_dir,
@@ -89,7 +89,7 @@ def clone(repo_url, local_repo_dir, include_history, bare=False):
                 bare=bare,
             )
             if bare:
-                # set a fetch refspec so we can can fetch from a bare repo
+                # Set a fetch refspec so we can can fetch from a bare repo.
                 with repo.config_writer() as config:
                     config.set_value(
                         'remote "origin"',
@@ -97,7 +97,7 @@ def clone(repo_url, local_repo_dir, include_history, bare=False):
                         "+refs/heads/*:refs/heads/*",
                     )
         else:
-            # shallow clone (no commit history or branches)
+            # Shallow clone (no commit history or branches)
             repo = git.Repo.clone_from(
                 url=repo_url,
                 to_path=local_repo_dir,
@@ -110,7 +110,6 @@ def clone(repo_url, local_repo_dir, include_history, bare=False):
     finally:
         # UnboundLocalError can occur if we catch a signal while cloning
         with suppress(UnboundLocalError):
-            # release resources
             repo.close()
 
 
@@ -127,7 +126,6 @@ def pull(local_repo_dir, bare=False):
     finally:
         # UnboundLocalError can occur if we catch a signal while pulling
         with suppress(UnboundLocalError):
-            # release resources
             repo.close()
 
 
@@ -154,7 +152,8 @@ def get_and_archive_repo(
         func(path)
 
     repo_name = urllib.parse.urlparse(repo_url).path.lstrip("/")
-    # we can only pull/fetch if the local repo exists and has the expected Git directory
+    # We can only pull/fetch if the local repo exists and has the
+    # expected Git directory.
     if bare:
         needs_clone = not Path(local_repo_dir, "HEAD").exists()
     else:
@@ -170,7 +169,7 @@ def get_and_archive_repo(
         logger.info(f"pulling changes from repo: {repo_name} to: {local_repo_dir}")
         pull(local_repo_dir, bare=bare)
     if not include_history and not bare:
-        # delete the .git directory if we are not saving history
+        # Delete the .git directory if we are not saving history.
         git_dir = Path(local_repo_dir, ".git")
         with suppress(FileNotFoundError):
             shutil.rmtree(git_dir, onexc=remove_readonly)
@@ -181,7 +180,7 @@ def get_and_archive_repo(
         # Reserve space for the ID and extension, including the directory on
         # Windows where the entire path may be limited to 259 characters.
         name_limit = 255
-        if os.name == "nt":
+        if sys.platform == "win32":
             directory = local_repo_dir.absolute().parent
             name_limit = min(name_limit, 259 - len(str(directory)) - 1)
         limit = max(0, name_limit - len(prefix) - len(".tar.gz"))
@@ -196,7 +195,7 @@ def get_and_archive_repo(
         size = convert_size(archive_path.stat().st_size)
         logger.info(f"archive size: {size}")
         if not keep:
-            # delete repo after archive is created
+            # Delete repo after archive is created
             logger.info("deleting repo")
             with suppress(FileNotFoundError):
                 shutil.rmtree(local_repo_dir, onexc=remove_readonly)
@@ -208,14 +207,14 @@ def get_and_archive_repo(
 
 def get_repos(username, token, include_gists):
     if token is not None:
-        # you need to be authenticated and then call the API
-        # with no username to get public and private repos
+        # You need to be authenticated and then call the API
+        # with no username to get public and private repos.
         auth = github.Auth.Token(token)
         gh = github.Github(auth=auth)
         user = gh.get_user()
         repos = user.get_repos(affiliation="owner")
         try:
-            # this just makes an API request so we can exit if unauthorized
+            # This just makes an API request so we can exit if unauthorized.
             _ = repos.totalCount
         except github.GithubException as e:
             if e.data["status"] == "401":
@@ -279,8 +278,8 @@ def run(
     num_repos = sum(1 for repo in repos)
     num_gists = sum(1 for gist in gists)
 
-    # we have to fetch the repos again because we exhaust the generator
-    # when counting repos above
+    # We have to fetch the repos again because we exhaust the generator
+    # when counting repos above.
     all_repos, gists = get_repos(username, token, include_gists)
     repos = filter_repos(all_repos, pattern, skip_pattern, skip_forks)
     if not list_only:
