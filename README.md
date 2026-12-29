@@ -61,6 +61,10 @@ When you run the program, archives of your repos will be saved in a directory
 named `backups` inside your current working directory, unless a different
 location is specified using the `--dir` option.
 
+Gist archives include the Gist ID so that two Gists with the same description
+have separate backups (for example, `gist - abc123 - Notes.zip`). Gists without
+a description use just the ID and extension.
+
 Archives are saved in compressed zip format (`.zip`) by default. You can also
 save as tarballs (`.tar.gz`) using the `--format=tar` option, or skip archiving
 using the `--format=none` option.
