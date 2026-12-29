@@ -345,7 +345,7 @@ wheels = [
 
 [[package]]
 name = "githubtakeout"
-version = "0.1.36"
+version = "0.1.37.dev0"
 source = { editable = "." }
 dependencies = [
     { name = "gitpython" },
