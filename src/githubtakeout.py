@@ -175,9 +175,18 @@ def get_and_archive_repo(
         with suppress(FileNotFoundError):
             shutil.rmtree(git_dir, onexc=remove_readonly)
     if description:
-        # clean unsafe chars and truncate description to create a useable file name
-        clean_name = re.sub(r"[/\\?%*:|\"<>\x7F\x00-\x1F]", "-", description)[:255]
-        archive_basename = f"gist - {clean_name}"
+        # Descriptions can be identical, especially after sanitizing or truncating.
+        prefix = f"gist - {local_repo_dir.name} - "
+        clean_name = re.sub(r"[/\\?%*:|\"<>\x7F\x00-\x1F]", "-", description)
+        # Reserve space for the ID and extension, including the directory on
+        # Windows where the entire path may be limited to 259 characters.
+        name_limit = 255
+        if os.name == "nt":
+            directory = local_repo_dir.absolute().parent
+            name_limit = min(name_limit, 259 - len(str(directory)) - 1)
+        limit = max(0, name_limit - len(prefix) - len(".tar.gz"))
+        label = clean_name.encode()[:limit].decode(errors="ignore")
+        archive_basename = prefix + label if label else None
     else:
         archive_basename = None
     archive_path = archive(
